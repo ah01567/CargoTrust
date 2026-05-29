@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect, Suspense } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { Float, OrbitControls, Line, Html } from "@react-three/drei";
+import { Float, OrbitControls, Line, Stars, MeshDistortMaterial } from "@react-three/drei";
 import { motion, AnimatePresence, useScroll, useTransform, useInView } from "framer-motion";
 import * as THREE from "three";
 import {
@@ -13,212 +13,122 @@ import {
 // ─── Color palette (light mode, logistics) ────────────────────────────
 // bg: white / #f0f5fb   text: #0f2040 (deep navy)   accent: #e8820c (amber-orange)
 
-// ─── City data for 3D scene ───────────────────────────────────────────
-const CITIES = [
-  { name: "Casablanca", pos: [-1.5, -0.8, 0] as [number, number, number], color: "#e8820c" },
-  { name: "Tanger",     pos: [-1.3, -0.5, 0] as [number, number, number], color: "#e8820c" },
-  { name: "Paris",      pos: [ 0.0,  0.9, 0] as [number, number, number], color: "#1e3a5f" },
-  { name: "Madrid",     pos: [-0.8,  0.3, 0] as [number, number, number], color: "#1e3a5f" },
-  { name: "Brussels",   pos: [ 0.4,  1.0, 0] as [number, number, number], color: "#1e3a5f" },
-  { name: "Amsterdam",  pos: [ 0.6,  1.2, 0] as [number, number, number], color: "#1e3a5f" },
-  { name: "Barcelona",  pos: [-0.4,  0.5, 0] as [number, number, number], color: "#1e3a5f" },
-];
-
-const ROUTES: Array<[number, number]> = [
-  [0, 2], [0, 3], [0, 4], [0, 6],
-  [1, 3], [1, 2], [1, 6],
-  [2, 4], [3, 6],
-];
-
-// ─── Cargo box that flies along a bezier route ────────────────────────
-function CargoParticle({ from, to, offset = 0 }: { from: [number,number,number]; to: [number,number,number]; offset?: number }) {
+// ─── Globe with surface particles ────────────────────────────────────
+function GlobeParticles() {
   const meshRef = useRef<THREE.Mesh>(null!);
-  const t = useRef(offset);
-  const speed = 0.18 + Math.random() * 0.12;
+  const particlesRef = useRef<THREE.Points>(null!);
+
+  useFrame(() => {
+    meshRef.current.rotation.y += 0.003;
+    if (particlesRef.current) particlesRef.current.rotation.y += 0.001;
+  });
+
+  const particlePositions = (() => {
+    const positions: number[] = [];
+    for (let i = 0; i < 2000; i++) {
+      const phi = Math.acos(-1 + (2 * i) / 2000);
+      const theta = Math.sqrt(2000 * Math.PI) * phi;
+      const r = 1.35 + Math.random() * 0.15;
+      positions.push(
+        r * Math.cos(theta) * Math.sin(phi),
+        r * Math.sin(theta) * Math.sin(phi),
+        r * Math.cos(phi)
+      );
+    }
+    return new Float32Array(positions);
+  })();
+
+  return (
+    <>
+      <mesh ref={meshRef}>
+        <sphereGeometry args={[1.2, 64, 64]} />
+        <MeshDistortMaterial
+          color="#1e3a5f"
+          emissive="#0f2a4a"
+          emissiveIntensity={0.4}
+          distort={0.15}
+          speed={1.5}
+          roughness={0.3}
+          metalness={0.8}
+        />
+      </mesh>
+      <points ref={particlesRef}>
+        <bufferGeometry>
+          <bufferAttribute attach="attributes-position" args={[particlePositions, 3]} />
+        </bufferGeometry>
+        <pointsMaterial color="#e8820c" size={0.012} sizeAttenuation transparent opacity={0.9} />
+      </points>
+    </>
+  );
+}
+
+// ─── Animated dot travelling a bezier route ───────────────────────────
+function FloatingRoute({ from, to }: { from: [number,number,number]; to: [number,number,number] }) {
+  const ref = useRef<THREE.Mesh>(null!);
+  const t = useRef(Math.random());
+  const speed = useRef(0.3 + Math.random() * 0.4);
 
   const mid: [number,number,number] = [
-    (from[0] + to[0]) / 2,
-    (from[1] + to[1]) / 2,
-    1.4 + Math.random() * 0.6,
+    (from[0] + to[0]) / 2 + (Math.random() - 0.5) * 0.6,
+    (from[1] + to[1]) / 2 + 0.5,
+    (from[2] + to[2]) / 2 + (Math.random() - 0.5) * 0.6,
   ];
 
-  useFrame((_, delta) => {
-    t.current = (t.current + delta * speed) % 1;
-    const s = t.current;
-    meshRef.current.position.set(
+  const points = Array.from({ length: 31 }, (_, i) => {
+    const s = i / 30;
+    return new THREE.Vector3(
       (1-s)*(1-s)*from[0] + 2*(1-s)*s*mid[0] + s*s*to[0],
       (1-s)*(1-s)*from[1] + 2*(1-s)*s*mid[1] + s*s*to[1],
       (1-s)*(1-s)*from[2] + 2*(1-s)*s*mid[2] + s*s*to[2],
     );
-    meshRef.current.rotation.y += delta * 2;
   });
 
-  const linePoints = [];
-  for (let i = 0; i <= 32; i++) {
-    const s = i / 32;
-    linePoints.push(new THREE.Vector3(
-      (1-s)*(1-s)*from[0] + 2*(1-s)*s*mid[0] + s*s*to[0],
-      (1-s)*(1-s)*from[1] + 2*(1-s)*s*mid[1] + s*s*to[1],
-      (1-s)*(1-s)*from[2] + 2*(1-s)*s*mid[2] + s*s*to[2],
-    ));
-  }
+  useFrame((_, delta) => {
+    t.current = (t.current + delta * speed.current) % 1;
+    const p = points[Math.min(Math.floor(t.current * 30), 29)];
+    ref.current.position.copy(p);
+  });
 
   return (
     <>
-      <Line points={linePoints} color="#e8820c" lineWidth={0.8} transparent opacity={0.18} />
-      <mesh ref={meshRef}>
-        <boxGeometry args={[0.08, 0.06, 0.06]} />
-        <meshStandardMaterial color="#e8820c" metalness={0.3} roughness={0.5} />
+      <Line points={points} color="#e8820c" lineWidth={0.5} transparent opacity={0.25} />
+      <mesh ref={ref}>
+        <sphereGeometry args={[0.025, 8, 8]} />
+        <meshBasicMaterial color="#e8820c" />
       </mesh>
     </>
   );
 }
 
-// ─── City node (glowing dot + label) ─────────────────────────────────
-function CityNode({ pos, name, color }: { pos: [number,number,number]; name: string; color: string }) {
-  const ringRef = useRef<THREE.Mesh>(null!);
-  useFrame(({ clock }) => {
-    const s = 1 + 0.2 * Math.sin(clock.elapsedTime * 2 + pos[0]);
-    ringRef.current.scale.set(s, s, s);
-    (ringRef.current.material as THREE.MeshBasicMaterial).opacity = 0.5 - 0.2 * Math.sin(clock.elapsedTime * 2 + pos[0]);
-  });
-
-  return (
-    <group position={pos}>
-      <mesh>
-        <sphereGeometry args={[0.07, 16, 16]} />
-        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.6} />
-      </mesh>
-      <mesh ref={ringRef}>
-        <ringGeometry args={[0.10, 0.14, 24]} />
-        <meshBasicMaterial color={color} transparent opacity={0.4} side={THREE.DoubleSide} />
-      </mesh>
-      <Html distanceFactor={5} style={{ pointerEvents: "none" }}>
-        <div style={{
-          background: "white",
-          border: `1.5px solid ${color}`,
-          borderRadius: 6,
-          padding: "2px 7px",
-          fontSize: 9,
-          fontWeight: 700,
-          color: "#0f2040",
-          whiteSpace: "nowrap",
-          boxShadow: "0 2px 8px rgba(0,0,0,0.12)",
-          transform: "translate(-50%, -140%)",
-        }}>{name}</div>
-      </Html>
-    </group>
-  );
-}
-
-// ─── Ground map plane ─────────────────────────────────────────────────
-function MapPlane() {
-  return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.2, 0]} receiveShadow>
-      <planeGeometry args={[8, 8, 32, 32]} />
-      <meshStandardMaterial color="#dceaf8" metalness={0} roughness={1} transparent opacity={0.5} />
-    </mesh>
-  );
-}
-
-// ─── Grid lines on ground ─────────────────────────────────────────────
-function GridLines() {
-  const lines = [];
-  for (let i = -3; i <= 3; i++) {
-    lines.push(
-      <Line key={`h${i}`} points={[[-3.5, -1.19, i * 0.6], [3.5, -1.19, i * 0.6]]} color="#90b4d0" lineWidth={0.3} transparent opacity={0.3} />,
-      <Line key={`v${i}`} points={[[i * 0.9, -1.19, -3.5], [i * 0.9, -1.19, 3.5]]} color="#90b4d0" lineWidth={0.3} transparent opacity={0.3} />
-    );
-  }
-  return <>{lines}</>;
-}
-
-// ─── Big Truck (simplified geometry) ─────────────────────────────────
-function TruckModel() {
-  const groupRef = useRef<THREE.Group>(null!);
-  useFrame(({ clock }) => {
-    groupRef.current.position.y = -0.6 + Math.sin(clock.elapsedTime * 0.8) * 0.05;
-    groupRef.current.rotation.y = Math.sin(clock.elapsedTime * 0.3) * 0.08;
-  });
-  return (
-    <group ref={groupRef} position={[1.8, -0.6, 0.2]} scale={0.55}>
-      {/* Cab */}
-      <mesh position={[0.55, 0.25, 0]}>
-        <boxGeometry args={[0.7, 0.7, 0.6]} />
-        <meshStandardMaterial color="#1e3a5f" metalness={0.5} roughness={0.4} />
-      </mesh>
-      {/* Windshield */}
-      <mesh position={[0.92, 0.38, 0]}>
-        <boxGeometry args={[0.04, 0.35, 0.45]} />
-        <meshStandardMaterial color="#89bfe8" transparent opacity={0.7} />
-      </mesh>
-      {/* Cargo box */}
-      <mesh position={[-0.45, 0.28, 0]}>
-        <boxGeometry args={[1.4, 0.65, 0.6]} />
-        <meshStandardMaterial color="#e8820c" metalness={0.2} roughness={0.6} />
-      </mesh>
-      {/* Cargo logo stripe */}
-      <mesh position={[-0.45, 0.30, 0.302]}>
-        <boxGeometry args={[1.2, 0.15, 0.01]} />
-        <meshStandardMaterial color="white" />
-      </mesh>
-      {/* Wheels */}
-      {([[-0.7, -0.12], [0.2, -0.12], [0.65, -0.12]] as [number,number][]).map(([x, y], i) => (
-        <mesh key={i} position={[x, y, 0.34]} rotation={[Math.PI/2, 0, 0]}>
-          <cylinderGeometry args={[0.18, 0.18, 0.12, 16]} />
-          <meshStandardMaterial color="#1a1a2e" metalness={0.1} roughness={0.9} />
-        </mesh>
-      ))}
-      {([[-0.7, -0.12], [0.2, -0.12], [0.65, -0.12]] as [number,number][]).map(([x, y], i) => (
-        <mesh key={`l${i}`} position={[x, y, -0.34]} rotation={[Math.PI/2, 0, 0]}>
-          <cylinderGeometry args={[0.18, 0.18, 0.12, 16]} />
-          <meshStandardMaterial color="#1a1a2e" metalness={0.1} roughness={0.9} />
-        </mesh>
-      ))}
-      {/* Axles */}
-      {([-0.7, 0.2, 0.65]).map((x, i) => (
-        <mesh key={`a${i}`} position={[x, -0.12, 0]} rotation={[Math.PI/2, 0, 0]}>
-          <cylinderGeometry args={[0.04, 0.04, 0.8, 8]} />
-          <meshStandardMaterial color="#555" />
-        </mesh>
-      ))}
-    </group>
-  );
-}
-
 // ─── Full 3D Scene ────────────────────────────────────────────────────
+const ROUTES: Array<[[number,number,number],[number,number,number]]> = [
+  [[-0.6, 0.8, 0.8],  [ 0.9, 0.2, 0.5]],
+  [[ 0.8, 0.6, 0.6],  [-0.5, 0.3, 0.9]],
+  [[-0.8,-0.2, 0.7],  [ 0.4, 0.9, 0.4]],
+  [[ 0.5,-0.8, 0.6],  [-0.8, 0.5, 0.6]],
+  [[-0.3, 0.95, 0.5], [ 0.95,-0.2, 0.3]],
+];
+
 function Scene() {
   return (
     <>
-      <ambientLight intensity={1.2} />
-      <directionalLight position={[4, 6, 3]} intensity={2} castShadow />
-      <directionalLight position={[-3, 2, -2]} intensity={0.5} color="#c8dff0" />
-      <pointLight position={[0, 3, 1]} intensity={0.8} color="#e8820c" />
-
-      <MapPlane />
-      <GridLines />
-      <TruckModel />
-
-      {CITIES.map(c => (
-        <CityNode key={c.name} pos={c.pos} name={c.name} color={c.color} />
-      ))}
-
-      {ROUTES.map(([a, b], i) => (
-        <CargoParticle
-          key={i}
-          from={CITIES[a].pos}
-          to={CITIES[b].pos}
-          offset={i / ROUTES.length}
-        />
-      ))}
-
+      <ambientLight intensity={0.3} />
+      <pointLight position={[3, 3, 3]} intensity={2} color="#e8820c" />
+      <pointLight position={[-3,-2,-2]} intensity={1} color="#3b82f6" />
+      <Stars radius={50} depth={30} count={1500} factor={3} saturation={0} fade speed={0.5} />
+      <Float speed={1} rotationIntensity={0.1} floatIntensity={0.2}>
+        <GlobeParticles />
+        {ROUTES.map(([a, b], i) => (
+          <FloatingRoute key={i} from={a} to={b} />
+        ))}
+      </Float>
       <OrbitControls
         enableZoom={false}
         enablePan={false}
         autoRotate
-        autoRotateSpeed={0.5}
-        minPolarAngle={Math.PI / 5}
-        maxPolarAngle={Math.PI / 2.5}
+        autoRotateSpeed={0.4}
+        minPolarAngle={Math.PI / 3}
+        maxPolarAngle={Math.PI * 2 / 3}
       />
     </>
   );
