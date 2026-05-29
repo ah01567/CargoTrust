@@ -1,22 +1,28 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: CargoTrust Agency API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
-    description: Health operations
+  - name: dashboard
+  - name: parcels
+  - name: trips
+  - name: clients
+  - name: invoices
+  - name: employees
+  - name: complaints
+  - name: cargoShare
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,13 +30,864 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # ── Dashboard ─────────────────────────────────────────────────
+  /dashboard/stats:
+    get:
+      operationId: getDashboardStats
+      tags: [dashboard]
+      summary: Aggregated dashboard KPIs
+      responses:
+        "200":
+          description: Stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardStats"
+
+  /dashboard/recent-parcels:
+    get:
+      operationId: getDashboardRecentParcels
+      tags: [dashboard]
+      summary: 5 most recent parcels for dashboard feed
+      responses:
+        "200":
+          description: Recent parcels
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Parcel"
+
+  /dashboard/upcoming-trip:
+    get:
+      operationId: getDashboardUpcomingTrip
+      tags: [dashboard]
+      summary: Next scheduled trip
+      responses:
+        "200":
+          description: Next trip or null
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Trip"
+
+  # ── Parcels ───────────────────────────────────────────────────
+  /parcels:
+    get:
+      operationId: listParcels
+      tags: [parcels]
+      summary: List all parcels
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, transit, delivered, issue]
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Parcel list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Parcel"
+    post:
+      operationId: createParcel
+      tags: [parcels]
+      summary: Create a parcel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ParcelInput"
+      responses:
+        "201":
+          description: Created parcel
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Parcel"
+
+  /parcels/{id}:
+    get:
+      operationId: getParcel
+      tags: [parcels]
+      summary: Get a parcel
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Parcel
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Parcel"
+    patch:
+      operationId: updateParcel
+      tags: [parcels]
+      summary: Update a parcel
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ParcelUpdate"
+      responses:
+        "200":
+          description: Updated parcel
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Parcel"
+    delete:
+      operationId: deleteParcel
+      tags: [parcels]
+      summary: Delete a parcel
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /parcels/{id}/timeline:
+    get:
+      operationId: getParcelTimeline
+      tags: [parcels]
+      summary: Tracking timeline for a parcel
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Timeline events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TrackingEvent"
+
+  # ── Trips ──────────────────────────────────────────────────────
+  /trips:
+    get:
+      operationId: listTrips
+      tags: [trips]
+      summary: List all trips
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [scheduled, inProgress, completed]
+      responses:
+        "200":
+          description: Trip list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Trip"
+    post:
+      operationId: createTrip
+      tags: [trips]
+      summary: Create a trip
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TripInput"
+      responses:
+        "201":
+          description: Created trip
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Trip"
+
+  /trips/{id}:
+    get:
+      operationId: getTrip
+      tags: [trips]
+      summary: Get a trip
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Trip
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Trip"
+    patch:
+      operationId: updateTrip
+      tags: [trips]
+      summary: Update a trip
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TripUpdate"
+      responses:
+        "200":
+          description: Updated trip
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Trip"
+    delete:
+      operationId: deleteTrip
+      tags: [trips]
+      summary: Delete a trip
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  # ── Clients ───────────────────────────────────────────────────
+  /clients:
+    get:
+      operationId: listClients
+      tags: [clients]
+      summary: List all clients
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Client list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Client"
+    post:
+      operationId: createClient
+      tags: [clients]
+      summary: Create a client
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientInput"
+      responses:
+        "201":
+          description: Created client
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+
+  /clients/{id}:
+    get:
+      operationId: getClient
+      tags: [clients]
+      summary: Get a client
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Client
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+    patch:
+      operationId: updateClient
+      tags: [clients]
+      summary: Update a client
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientUpdate"
+      responses:
+        "200":
+          description: Updated client
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+    delete:
+      operationId: deleteClient
+      tags: [clients]
+      summary: Delete a client
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  # ── Invoices ──────────────────────────────────────────────────
+  /invoices:
+    get:
+      operationId: listInvoices
+      tags: [invoices]
+      summary: List all invoices
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [paid, pending, overdue]
+      responses:
+        "200":
+          description: Invoice list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Invoice"
+    post:
+      operationId: createInvoice
+      tags: [invoices]
+      summary: Create an invoice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvoiceInput"
+      responses:
+        "201":
+          description: Created invoice
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+
+  /invoices/{id}:
+    patch:
+      operationId: updateInvoice
+      tags: [invoices]
+      summary: Update invoice (e.g. mark paid)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvoiceUpdate"
+      responses:
+        "200":
+          description: Updated invoice
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+    delete:
+      operationId: deleteInvoice
+      tags: [invoices]
+      summary: Delete an invoice
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  # ── Employees ─────────────────────────────────────────────────
+  /employees:
+    get:
+      operationId: listEmployees
+      tags: [employees]
+      summary: List all employees
+      responses:
+        "200":
+          description: Employee list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Employee"
+    post:
+      operationId: createEmployee
+      tags: [employees]
+      summary: Create an employee
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmployeeInput"
+      responses:
+        "201":
+          description: Created employee
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Employee"
+
+  /employees/{id}:
+    patch:
+      operationId: updateEmployee
+      tags: [employees]
+      summary: Update an employee
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmployeeUpdate"
+      responses:
+        "200":
+          description: Updated employee
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Employee"
+    delete:
+      operationId: deleteEmployee
+      tags: [employees]
+      summary: Delete an employee
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  # ── Complaints ────────────────────────────────────────────────
+  /complaints:
+    get:
+      operationId: listComplaints
+      tags: [complaints]
+      summary: List all complaints
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [open, inProgress, closed]
+      responses:
+        "200":
+          description: Complaint list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Complaint"
+    post:
+      operationId: createComplaint
+      tags: [complaints]
+      summary: Create a complaint
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ComplaintInput"
+      responses:
+        "201":
+          description: Created complaint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Complaint"
+
+  /complaints/{id}:
+    patch:
+      operationId: updateComplaint
+      tags: [complaints]
+      summary: Update a complaint (change status etc.)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ComplaintUpdate"
+      responses:
+        "200":
+          description: Updated complaint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Complaint"
+
+  # ── CargoShare ────────────────────────────────────────────────
+  /cargo-share/partners:
+    get:
+      operationId: listCargoSharePartners
+      tags: [cargoShare]
+      summary: List verified partner agencies
+      responses:
+        "200":
+          description: Partner list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CargoPartner"
+
+  /cargo-share/listings:
+    get:
+      operationId: listMyCargoListings
+      tags: [cargoShare]
+      summary: List my published capacity listings
+      responses:
+        "200":
+          description: My listings
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CargoListing"
+    post:
+      operationId: createCargoListing
+      tags: [cargoShare]
+      summary: Publish a capacity listing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CargoListingInput"
+      responses:
+        "201":
+          description: Created listing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CargoListing"
+
 components:
   schemas:
     HealthStatus:
       type: object
+      required: [status]
       properties:
         status:
           type: string
-      required:
-        - status
 
+    # ── Dashboard ───────────────────────────────────────────────
+    DashboardStats:
+      type: object
+      required: [activeParcels, tripsThisMonth, revenueThisMonth, satisfactionScore, deliveredToday, openComplaints]
+      properties:
+        activeParcels:      { type: integer }
+        tripsThisMonth:     { type: integer }
+        revenueThisMonth:   { type: number }
+        satisfactionScore:  { type: number }
+        deliveredToday:     { type: integer }
+        openComplaints:     { type: integer }
+
+    # ── Parcel ──────────────────────────────────────────────────
+    Parcel:
+      type: object
+      required: [id, trackingNumber, clientName, origin, destination, weightKg, status, createdAt]
+      properties:
+        id:             { type: integer }
+        trackingNumber: { type: string }
+        clientId:       { type: ["integer", "null"] }
+        clientName:     { type: string }
+        origin:         { type: string }
+        destination:    { type: string }
+        weightKg:       { type: number }
+        status:         { type: string, enum: [pending, transit, delivered, issue] }
+        tripId:         { type: ["integer", "null"] }
+        createdAt:      { type: string }
+        updatedAt:      { type: string }
+
+    ParcelInput:
+      type: object
+      required: [clientName, origin, destination, weightKg]
+      properties:
+        clientId:    { type: ["integer", "null"] }
+        clientName:  { type: string, minLength: 1 }
+        origin:      { type: string, minLength: 1 }
+        destination: { type: string, minLength: 1 }
+        weightKg:    { type: number, minimum: 0.1 }
+        tripId:      { type: ["integer", "null"] }
+
+    ParcelUpdate:
+      type: object
+      properties:
+        clientName:  { type: string }
+        origin:      { type: string }
+        destination: { type: string }
+        weightKg:    { type: number }
+        status:      { type: string, enum: [pending, transit, delivered, issue] }
+        tripId:      { type: ["integer", "null"] }
+
+    TrackingEvent:
+      type: object
+      required: [id, label, location, timestamp, done]
+      properties:
+        id:        { type: integer }
+        label:     { type: string }
+        location:  { type: string }
+        timestamp: { type: ["string", "null"] }
+        done:      { type: boolean }
+
+    # ── Trip ────────────────────────────────────────────────────
+    Trip:
+      type: object
+      required: [id, route, departureDate, driverName, totalCapacityKg, usedCapacityKg, status]
+      properties:
+        id:                { type: integer }
+        route:             { type: string }
+        departureDate:     { type: string }
+        driverName:        { type: string }
+        totalCapacityKg:   { type: number }
+        usedCapacityKg:    { type: number }
+        status:            { type: string, enum: [scheduled, inProgress, completed] }
+        createdAt:         { type: string }
+
+    TripInput:
+      type: object
+      required: [route, departureDate, driverName, totalCapacityKg]
+      properties:
+        route:           { type: string, minLength: 1 }
+        departureDate:   { type: string }
+        driverName:      { type: string, minLength: 1 }
+        totalCapacityKg: { type: number, minimum: 0.1 }
+        usedCapacityKg:  { type: number }
+
+    TripUpdate:
+      type: object
+      properties:
+        route:           { type: string }
+        departureDate:   { type: string }
+        driverName:      { type: string }
+        totalCapacityKg: { type: number }
+        usedCapacityKg:  { type: number }
+        status:          { type: string, enum: [scheduled, inProgress, completed] }
+
+    # ── Client ──────────────────────────────────────────────────
+    Client:
+      type: object
+      required: [id, name, city, phone, totalParcels, totalSpentDh]
+      properties:
+        id:           { type: integer }
+        name:         { type: string }
+        city:         { type: string }
+        phone:        { type: string }
+        email:        { type: ["string", "null"] }
+        totalParcels: { type: integer }
+        totalSpentDh: { type: number }
+        lastSeenAt:   { type: ["string", "null"] }
+        createdAt:    { type: string }
+
+    ClientInput:
+      type: object
+      required: [name, city, phone]
+      properties:
+        name:  { type: string, minLength: 1 }
+        city:  { type: string, minLength: 1 }
+        phone: { type: string, minLength: 1 }
+        email: { type: string }
+
+    ClientUpdate:
+      type: object
+      properties:
+        name:  { type: string }
+        city:  { type: string }
+        phone: { type: string }
+        email: { type: string }
+
+    # ── Invoice ─────────────────────────────────────────────────
+    Invoice:
+      type: object
+      required: [id, invoiceNumber, clientName, amountDh, issuedAt, dueDate, status]
+      properties:
+        id:            { type: integer }
+        invoiceNumber: { type: string }
+        clientId:      { type: ["integer", "null"] }
+        clientName:    { type: string }
+        amountDh:      { type: number }
+        issuedAt:      { type: string }
+        dueDate:       { type: string }
+        status:        { type: string, enum: [paid, pending, overdue] }
+
+    InvoiceInput:
+      type: object
+      required: [clientName, amountDh, dueDate]
+      properties:
+        clientId:   { type: ["integer", "null"] }
+        clientName: { type: string, minLength: 1 }
+        amountDh:   { type: number, minimum: 0.01 }
+        dueDate:    { type: string }
+
+    InvoiceUpdate:
+      type: object
+      properties:
+        status:   { type: string, enum: [paid, pending, overdue] }
+        amountDh: { type: number }
+        dueDate:  { type: string }
+
+    # ── Employee ────────────────────────────────────────────────
+    Employee:
+      type: object
+      required: [id, name, role, email, status, sinceDate]
+      properties:
+        id:        { type: integer }
+        name:      { type: string }
+        role:      { type: string }
+        email:     { type: string }
+        status:    { type: string, enum: [active, inactive] }
+        sinceDate: { type: string }
+
+    EmployeeInput:
+      type: object
+      required: [name, role, email]
+      properties:
+        name:  { type: string, minLength: 1 }
+        role:  { type: string, minLength: 1 }
+        email: { type: string }
+
+    EmployeeUpdate:
+      type: object
+      properties:
+        name:   { type: string }
+        role:   { type: string }
+        email:  { type: string }
+        status: { type: string, enum: [active, inactive] }
+
+    # ── Complaint ───────────────────────────────────────────────
+    Complaint:
+      type: object
+      required: [id, clientName, type, date, status]
+      properties:
+        id:         { type: integer }
+        clientId:   { type: ["integer", "null"] }
+        clientName: { type: string }
+        type:       { type: string }
+        date:       { type: string }
+        status:     { type: string, enum: [open, inProgress, closed] }
+        notes:      { type: ["string", "null"] }
+
+    ComplaintInput:
+      type: object
+      required: [clientName, type]
+      properties:
+        clientId:   { type: ["integer", "null"] }
+        clientName: { type: string, minLength: 1 }
+        type:       { type: string, minLength: 1 }
+        notes:      { type: string }
+
+    ComplaintUpdate:
+      type: object
+      properties:
+        status: { type: string, enum: [open, inProgress, closed] }
+        notes:  { type: string }
+
+    # ── CargoShare ──────────────────────────────────────────────
+    CargoPartner:
+      type: object
+      required: [id, name, city, destinations, availableCapacityKg, rating, verified]
+      properties:
+        id:                   { type: integer }
+        name:                 { type: string }
+        city:                 { type: string }
+        destinations:         { type: string }
+        availableCapacityKg:  { type: number }
+        rating:               { type: number }
+        verified:             { type: boolean }
+
+    CargoListing:
+      type: object
+      required: [id, route, departureDate, availableCapacityKg, status, requestCount]
+      properties:
+        id:                  { type: integer }
+        route:               { type: string }
+        departureDate:       { type: string }
+        availableCapacityKg: { type: number }
+        status:              { type: string, enum: [active, inactive] }
+        requestCount:        { type: integer }
+
+    CargoListingInput:
+      type: object
+      required: [route, departureDate, availableCapacityKg]
+      properties:
+        route:               { type: string, minLength: 1 }
+        departureDate:       { type: string }
+        availableCapacityKg: { type: number, minimum: 0.1 }
