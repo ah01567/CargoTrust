@@ -1,6 +1,6 @@
-import { useRef, useState, useEffect, Suspense } from "react";
+import { useRef, useState, useEffect, useMemo, Suspense } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { Float, OrbitControls, Line, Stars, MeshDistortMaterial } from "@react-three/drei";
+import { OrbitControls, Line, Stars, Html } from "@react-three/drei";
 import { motion, AnimatePresence, useScroll, useTransform, useInView } from "framer-motion";
 import * as THREE from "three";
 import {
@@ -11,124 +11,233 @@ import {
 } from "lucide-react";
 
 // ─── Color palette (light mode, logistics) ────────────────────────────
-// bg: white / #f0f5fb   text: #0f2040 (deep navy)   accent: #e8820c (amber-orange)
 
-// ─── Globe with surface particles ────────────────────────────────────
-function GlobeParticles() {
-  const meshRef = useRef<THREE.Mesh>(null!);
-  const particlesRef = useRef<THREE.Points>(null!);
+// ─── Geographic helpers ───────────────────────────────────────────────
+const R = 1.22; // globe radius
 
-  useFrame(() => {
-    meshRef.current.rotation.y += 0.003;
-    if (particlesRef.current) particlesRef.current.rotation.y += 0.001;
-  });
+/** Convert lat/lon (degrees) to a 3-D point on the sphere.
+ *  Convention: lon=0 faces +Z, +Y is north pole. */
+function geo(lat: number, lon: number, r = R): THREE.Vector3 {
+  const φ = (lat * Math.PI) / 180;
+  const λ = (lon * Math.PI) / 180;
+  return new THREE.Vector3(
+    r * Math.cos(φ) * Math.sin(λ),
+    r * Math.sin(φ),
+    r * Math.cos(φ) * Math.cos(λ),
+  );
+}
 
-  const particlePositions = (() => {
-    const positions: number[] = [];
-    for (let i = 0; i < 2000; i++) {
-      const phi = Math.acos(-1 + (2 * i) / 2000);
-      const theta = Math.sqrt(2000 * Math.PI) * phi;
-      const r = 1.35 + Math.random() * 0.15;
-      positions.push(
-        r * Math.cos(theta) * Math.sin(phi),
-        r * Math.sin(theta) * Math.sin(phi),
-        r * Math.cos(phi)
-      );
+/** Great-circle arc raised slightly above the sphere surface. */
+function arcPoints(a: THREE.Vector3, b: THREE.Vector3, segments = 48, lift = 0.12): THREE.Vector3[] {
+  const pts: THREE.Vector3[] = [];
+  const qa = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1), a.clone().normalize());
+  const qb = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1), b.clone().normalize());
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const q = new THREE.Quaternion().slerpQuaternions(qa, qb, t);
+    const dir = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+    // slight parabolic lift at midpoint
+    const liftFactor = Math.sin(t * Math.PI) * lift;
+    pts.push(dir.multiplyScalar(R + liftFactor));
+  }
+  return pts;
+}
+
+// ─── Cities ───────────────────────────────────────────────────────────
+const CITIES = [
+  // Morocco
+  { id: "casa",      label: "Casablanca",  lat: 33.57,  lon: -7.59,  morocco: true },
+  { id: "tanger",    label: "Tanger",      lat: 35.76,  lon: -5.80,  morocco: true },
+  { id: "rabat",     label: "Rabat",       lat: 34.02,  lon: -6.85,  morocco: true },
+  { id: "marrakech", label: "Marrakech",   lat: 31.63,  lon: -8.00,  morocco: true },
+  // Europe
+  { id: "paris",     label: "Paris",       lat: 48.85,  lon:  2.35,  morocco: false },
+  { id: "marseille", label: "Marseille",   lat: 43.30,  lon:  5.37,  morocco: false },
+  { id: "madrid",    label: "Madrid",      lat: 40.42,  lon: -3.70,  morocco: false },
+  { id: "barcelona", label: "Barcelone",   lat: 41.39,  lon:  2.16,  morocco: false },
+  { id: "brussels",  label: "Bruxelles",   lat: 50.85,  lon:  4.35,  morocco: false },
+  { id: "amsterdam", label: "Amsterdam",   lat: 52.37,  lon:  4.90,  morocco: false },
+];
+
+// ─── Transport links ──────────────────────────────────────────────────
+const LINKS: Array<[string, string]> = [
+  ["casa",   "paris"],   ["casa",   "madrid"],  ["casa",   "marseille"],
+  ["casa",   "brussels"],["casa",   "amsterdam"],
+  ["tanger", "madrid"],  ["tanger", "marseille"],["tanger", "paris"],
+  ["rabat",  "paris"],   ["marrakech","madrid"],
+  ["paris",  "brussels"],["paris","amsterdam"],  ["marseille","barcelona"],
+];
+
+// ─── Graticule (lat/lon grid) ─────────────────────────────────────────
+function Graticule() {
+  const lines = useMemo(() => {
+    const result: THREE.Vector3[][] = [];
+    // latitude rings every 20°
+    for (let lat = -80; lat <= 80; lat += 20) {
+      const ring: THREE.Vector3[] = [];
+      for (let lon = -180; lon <= 180; lon += 3) ring.push(geo(lat, lon, R * 1.001));
+      result.push(ring);
     }
-    return new Float32Array(positions);
-  })();
+    // longitude meridians every 20°
+    for (let lon = -180; lon < 180; lon += 20) {
+      const mer: THREE.Vector3[] = [];
+      for (let lat = -90; lat <= 90; lat += 3) mer.push(geo(lat, lon, R * 1.001));
+      result.push(mer);
+    }
+    return result;
+  }, []);
 
   return (
     <>
-      <mesh ref={meshRef}>
-        <sphereGeometry args={[1.2, 64, 64]} />
-        <MeshDistortMaterial
-          color="#1e3a5f"
-          emissive="#0f2a4a"
-          emissiveIntensity={0.4}
-          distort={0.15}
-          speed={1.5}
-          roughness={0.3}
-          metalness={0.8}
-        />
-      </mesh>
-      <points ref={particlesRef}>
-        <bufferGeometry>
-          <bufferAttribute attach="attributes-position" args={[particlePositions, 3]} />
-        </bufferGeometry>
-        <pointsMaterial color="#e8820c" size={0.012} sizeAttenuation transparent opacity={0.9} />
-      </points>
+      {lines.map((pts, i) => (
+        <Line key={i} points={pts} color="#c8dff5" lineWidth={0.3} transparent opacity={0.35} />
+      ))}
     </>
   );
 }
 
-// ─── Animated dot travelling a bezier route ───────────────────────────
-function FloatingRoute({ from, to }: { from: [number,number,number]; to: [number,number,number] }) {
-  const ref = useRef<THREE.Mesh>(null!);
-  const t = useRef(Math.random());
-  const speed = useRef(0.3 + Math.random() * 0.4);
+// ─── City node ────────────────────────────────────────────────────────
+function CityNode({ city }: { city: typeof CITIES[0] }) {
+  const ringRef = useRef<THREE.Mesh>(null!);
+  const pos = useMemo(() => geo(city.lat, city.lon), []);
+  const normal = pos.clone().normalize();
 
-  const mid: [number,number,number] = [
-    (from[0] + to[0]) / 2 + (Math.random() - 0.5) * 0.6,
-    (from[1] + to[1]) / 2 + 0.5,
-    (from[2] + to[2]) / 2 + (Math.random() - 0.5) * 0.6,
-  ];
-
-  const points = Array.from({ length: 31 }, (_, i) => {
-    const s = i / 30;
-    return new THREE.Vector3(
-      (1-s)*(1-s)*from[0] + 2*(1-s)*s*mid[0] + s*s*to[0],
-      (1-s)*(1-s)*from[1] + 2*(1-s)*s*mid[1] + s*s*to[1],
-      (1-s)*(1-s)*from[2] + 2*(1-s)*s*mid[2] + s*s*to[2],
-    );
+  useFrame(({ clock }) => {
+    const s = 1 + 0.3 * Math.abs(Math.sin(clock.elapsedTime * 1.5 + city.lat));
+    ringRef.current.scale.set(s, s, 1);
+    (ringRef.current.material as THREE.MeshBasicMaterial).opacity =
+      0.6 - 0.3 * Math.abs(Math.sin(clock.elapsedTime * 1.5 + city.lat));
   });
 
+  // Orient the ring to lie tangent to the globe surface
+  const up = new THREE.Vector3(0, 1, 0);
+  const quaternion = new THREE.Quaternion().setFromUnitVectors(up, normal);
+
+  const color = city.morocco ? "#e8820c" : "#1e3a5f";
+
+  return (
+    <group position={pos}>
+      {/* Core dot */}
+      <mesh>
+        <sphereGeometry args={[0.028, 12, 12]} />
+        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1} />
+      </mesh>
+      {/* Pulse ring */}
+      <mesh ref={ringRef} quaternion={quaternion}>
+        <ringGeometry args={[0.038, 0.052, 24]} />
+        <meshBasicMaterial color={color} transparent opacity={0.5} side={THREE.DoubleSide} />
+      </mesh>
+      {/* Label */}
+      <Html distanceFactor={6} style={{ pointerEvents: "none" }}>
+        <div style={{
+          background: "rgba(255,255,255,0.96)",
+          border: `1.5px solid ${color}`,
+          borderRadius: 5,
+          padding: "1px 6px",
+          fontSize: 8.5,
+          fontWeight: 700,
+          color: "#0f2040",
+          whiteSpace: "nowrap",
+          boxShadow: "0 1px 6px rgba(0,0,0,0.14)",
+          transform: "translate(-50%,-160%)",
+          fontFamily: "Inter, sans-serif",
+        }}>{city.label}</div>
+      </Html>
+    </group>
+  );
+}
+
+// ─── Shipping arc with travelling dot ────────────────────────────────
+function ShippingRoute({ from, to, delay = 0 }: {
+  from: typeof CITIES[0]; to: typeof CITIES[0]; delay?: number;
+}) {
+  const dotRef = useRef<THREE.Mesh>(null!);
+  const t = useRef(delay);
+  const speed = 0.22 + Math.random() * 0.15;
+
+  const posA = useMemo(() => geo(from.lat, from.lon), []);
+  const posB = useMemo(() => geo(to.lat,   to.lon),   []);
+  const pts   = useMemo(() => arcPoints(posA, posB),  []);
+
   useFrame((_, delta) => {
-    t.current = (t.current + delta * speed.current) % 1;
-    const p = points[Math.min(Math.floor(t.current * 30), 29)];
-    ref.current.position.copy(p);
+    t.current = (t.current + delta * speed) % 1;
+    const idx = Math.min(Math.floor(t.current * (pts.length - 1)), pts.length - 2);
+    dotRef.current.position.copy(pts[idx]);
   });
 
   return (
     <>
-      <Line points={points} color="#e8820c" lineWidth={0.5} transparent opacity={0.25} />
-      <mesh ref={ref}>
-        <sphereGeometry args={[0.025, 8, 8]} />
+      <Line points={pts} color="#e8820c" lineWidth={1.2} transparent opacity={0.35} />
+      <mesh ref={dotRef}>
+        <sphereGeometry args={[0.022, 8, 8]} />
         <meshBasicMaterial color="#e8820c" />
       </mesh>
     </>
   );
 }
 
-// ─── Full 3D Scene ────────────────────────────────────────────────────
-const ROUTES: Array<[[number,number,number],[number,number,number]]> = [
-  [[-0.6, 0.8, 0.8],  [ 0.9, 0.2, 0.5]],
-  [[ 0.8, 0.6, 0.6],  [-0.5, 0.3, 0.9]],
-  [[-0.8,-0.2, 0.7],  [ 0.4, 0.9, 0.4]],
-  [[ 0.5,-0.8, 0.6],  [-0.8, 0.5, 0.6]],
-  [[-0.3, 0.95, 0.5], [ 0.95,-0.2, 0.3]],
-];
+// ─── Globe sphere ─────────────────────────────────────────────────────
+function GlobeSphere() {
+  const meshRef = useRef<THREE.Mesh>(null!);
+  // Slow idle drift — very gentle, OrbitControls handles main rotation
+  useFrame(() => { meshRef.current.rotation.y += 0.0008; });
 
+  return (
+    <mesh ref={meshRef}>
+      <sphereGeometry args={[R, 72, 72]} />
+      <meshPhongMaterial
+        color="#0d2444"
+        emissive="#071526"
+        emissiveIntensity={0.5}
+        shininess={30}
+        specular={new THREE.Color("#2a6090")}
+        transparent
+        opacity={1}
+      />
+    </mesh>
+  );
+}
+
+// ─── Globe group (all geographic elements share the same rotation) ────
+function GlobeGroup() {
+  const groupRef = useRef<THREE.Group>(null!);
+  useFrame(() => { groupRef.current.rotation.y += 0.0008; });
+
+  const cityMap = useMemo(() =>
+    Object.fromEntries(CITIES.map(c => [c.id, c])), []);
+
+  return (
+    <group ref={groupRef}>
+      <Graticule />
+      {CITIES.map(c => <CityNode key={c.id} city={c} />)}
+      {LINKS.map(([a, b], i) => (
+        <ShippingRoute key={i} from={cityMap[a]} to={cityMap[b]} delay={i / LINKS.length} />
+      ))}
+    </group>
+  );
+}
+
+// ─── Full 3D Scene ────────────────────────────────────────────────────
 function Scene() {
   return (
     <>
-      <ambientLight intensity={0.3} />
-      <pointLight position={[3, 3, 3]} intensity={2} color="#e8820c" />
-      <pointLight position={[-3,-2,-2]} intensity={1} color="#3b82f6" />
-      <Stars radius={50} depth={30} count={1500} factor={3} saturation={0} fade speed={0.5} />
-      <Float speed={1} rotationIntensity={0.1} floatIntensity={0.2}>
-        <GlobeParticles />
-        {ROUTES.map(([a, b], i) => (
-          <FloatingRoute key={i} from={a} to={b} />
-        ))}
-      </Float>
+      <ambientLight intensity={0.5} />
+      <directionalLight position={[4, 6, 5]} intensity={1.8} color="#ffffff" />
+      <pointLight position={[-3, -2, -3]} intensity={0.6} color="#3b82f6" />
+      <Stars radius={60} depth={40} count={1200} factor={2.5} saturation={0} fade speed={0.3} />
+
+      {/* Static sphere — does NOT rotate with group */}
+      <GlobeSphere />
+
+      {/* All geographic elements rotate together */}
+      <GlobeGroup />
+
       <OrbitControls
         enableZoom={false}
         enablePan={false}
-        autoRotate
-        autoRotateSpeed={0.4}
-        minPolarAngle={Math.PI / 3}
-        maxPolarAngle={Math.PI * 2 / 3}
+        autoRotate={false}
+        minPolarAngle={Math.PI / 4}
+        maxPolarAngle={Math.PI * 3 / 4}
       />
     </>
   );
