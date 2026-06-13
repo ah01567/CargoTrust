@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useQueryClient } from "@tanstack/react-query";
+import { mockComplaints } from "@/lib/mock-agency-data";
 
 const STATUS_COMPLAINT: Record<string, { label: string; cls: string }> = {
   open:       { label: "Ouvert",      cls: "bg-red-50 text-red-700 border-red-100" },
@@ -20,6 +21,8 @@ export default function Complaints() {
 
   const { data: complaints, isLoading } = useListComplaints({ status });
   const createComplaint = useCreateComplaint();
+  const complaintSource = Array.isArray(complaints) && complaints.length ? complaints : mockComplaints;
+  const complaintList = status ? complaintSource.filter((complaint) => complaint.status === status) : complaintSource;
 
   const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -103,13 +106,13 @@ export default function Complaints() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-50">
-            {isLoading ? (
+            {isLoading && Array.isArray(complaints) ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <tr key={i}>
                   <td colSpan={6} className="px-5 py-4"><Skeleton className="h-6 w-full" /></td>
                 </tr>
               ))
-            ) : complaints?.length ? complaints.map(c=>(
+            ) : complaintList.length ? complaintList.map(c=>(
               <tr key={c.id} className="hover:bg-slate-50/40 transition-colors">
                 <td className="px-5 py-3.5 font-mono text-xs font-semibold text-primary">REC-{c.id.toString().padStart(3,'0')}</td>
                 <td className="px-5 py-3.5 font-semibold text-foreground">{c.clientName}</td>

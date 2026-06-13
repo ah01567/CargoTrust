@@ -74,9 +74,9 @@
   --elevate-1: rgba(0,0,0, .03);
   --elevate-2: rgba(0,0,0, .08);
 
-  --background: 210 40% 98%;
+  --background: 214 45% 97%;
   --foreground: 219 62% 15%;
-  --border: 214 32% 91%;
+  --border: 214 34% 90%;
   
   --card: 0 0% 100%;
   --card-foreground: 219 62% 15%;
@@ -95,7 +95,7 @@
   --popover-foreground: 219 62% 15%;
   --popover-border: 214 32% 91%;
 
-  --primary: 32 91% 48%;
+  --primary: 32 83% 53%;
   --primary-foreground: 0 0% 100%;
 
   --secondary: 210 40% 96.1%;
@@ -122,7 +122,7 @@
   --app-font-sans: 'Inter', sans-serif;
   --app-font-serif: Georgia, serif;
   --app-font-mono: Menlo, monospace;
-  --radius: 0.75rem;
+  --radius: 0.875rem;
 
   --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
   --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
@@ -191,11 +191,81 @@
 }
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   * {
     @apply border-border;
   }
 
   body {
     @apply font-sans antialiased bg-background text-foreground;
+  }
+
+  ::selection {
+    @apply bg-primary/20 text-foreground;
+  }
+}
+
+@layer components {
+  #root {
+    min-height: 100dvh;
+  }
+
+  main .bg-white {
+    box-shadow: 0 2px 7px rgba(21, 35, 66, 0.08);
+  }
+
+  main .rounded-2xl {
+    border-radius: 1rem;
+  }
+
+  main table {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  main thead {
+    background: hsl(214 45% 98%);
+  }
+
+  main th {
+    color: hsl(218 18% 64%);
+  }
+
+  main td {
+    color: hsl(219 22% 42%);
+  }
+
+  main input,
+  main button,
+  header input,
+  header button {
+    letter-spacing: 0;
+  }
+
+  main button[class*="bg-slate-900"],
+  main button[class*="border-slate-900"] {
+    background: hsl(219 52% 17%);
+    border-color: hsl(219 52% 17%);
+  }
+}
+
+@layer utilities {
+  .shadow-dashboard {
+    box-shadow: 0 2px 7px rgba(21, 35, 66, 0.08);
+  }
+
+  .soft-panel {
+    border-radius: 1rem;
+    border: 1px solid hsl(214 32% 91%);
+    background: white;
+    box-shadow: 0 2px 7px rgba(21, 35, 66, 0.08);
+  }
+
+  .dark-panel {
+    background: linear-gradient(135deg, #152342 0%, #1d3158 100%);
+    box-shadow: 0 8px 18px rgba(21, 35, 66, 0.18);
   }
 }

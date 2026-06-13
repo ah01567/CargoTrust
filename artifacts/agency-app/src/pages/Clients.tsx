@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useQueryClient } from "@tanstack/react-query";
+import { mockClients } from "@/lib/mock-agency-data";
 
 export default function Clients() {
   const [search, setSearch] = useState("");
@@ -14,6 +15,13 @@ export default function Clients() {
 
   const { data: clients, isLoading } = useListClients({ search });
   const createClient = useCreateClient();
+  const clientSource = Array.isArray(clients) && clients.length ? clients : mockClients;
+  const clientList = clientSource.filter((client) => {
+    const query = search.trim().toLowerCase();
+    return query
+      ? [client.name, client.city, client.phone, client.email ?? ""].some((value) => value.toLowerCase().includes(query))
+      : true;
+  });
 
   const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -83,9 +91,9 @@ export default function Clients() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        {isLoading ? (
+        {isLoading && Array.isArray(clients) ? (
           Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-48 rounded-2xl" />)
-        ) : clients?.length ? clients.map((c)=>(
+        ) : clientList.length ? clientList.map((c)=>(
           <div key={c.id} className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm hover:shadow-md hover:border-primary/30 transition-all cursor-pointer group">
             <div className="flex items-start justify-between mb-4">
               <div className="flex items-center gap-3">

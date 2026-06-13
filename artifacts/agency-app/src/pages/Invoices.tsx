@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useQueryClient } from "@tanstack/react-query";
+import { mockInvoices } from "@/lib/mock-agency-data";
 
 const STATUS_INVOICE: Record<string, { label: string; cls: string }> = {
   paid:     { label: "Payé",      cls: "bg-emerald-50 text-emerald-700 border-emerald-100" },
@@ -20,6 +21,8 @@ export default function Invoices() {
 
   const { data: invoices, isLoading } = useListInvoices({ status });
   const createInvoice = useCreateInvoice();
+  const invoiceSource = Array.isArray(invoices) && invoices.length ? invoices : mockInvoices;
+  const invoiceList = status ? invoiceSource.filter((invoice) => invoice.status === status) : invoiceSource;
 
   const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -103,13 +106,13 @@ export default function Invoices() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-50">
-            {isLoading ? (
+            {isLoading && Array.isArray(invoices) ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <tr key={i}>
                   <td colSpan={7} className="px-5 py-4"><Skeleton className="h-6 w-full" /></td>
                 </tr>
               ))
-            ) : invoices?.length ? invoices.map(inv=>(
+            ) : invoiceList.length ? invoiceList.map(inv=>(
               <tr key={inv.id} className="hover:bg-slate-50/40 transition-colors">
                 <td className="px-5 py-3.5 font-mono text-xs font-semibold text-primary">{inv.invoiceNumber}</td>
                 <td className="px-5 py-3.5 font-semibold text-foreground">{inv.clientName}</td>

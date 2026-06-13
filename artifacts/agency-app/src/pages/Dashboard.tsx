@@ -3,31 +3,32 @@ import { Link } from "wouter";
 import { useGetDashboardStats, useGetDashboardRecentParcels, useGetDashboardUpcomingTrip, useListComplaints } from "@workspace/api-client-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
+import { mockComplaints, mockDashboardStats, mockParcels, mockUpcomingTrip } from "@/lib/mock-agency-data";
 
 function StatCard({ title, value, sub, icon, trend, color = "orange" }: {
   title: string; value: string | number; sub: string;
   icon: React.ReactNode; trend?: "up" | "down"; color?: "orange" | "blue" | "green" | "purple";
 }) {
   const colors = {
-    orange: "bg-primary/10 text-primary",
+    orange: "bg-orange-50 text-primary",
     blue:   "bg-blue-50 text-blue-600",
     green:  "bg-emerald-50 text-emerald-600",
     purple: "bg-purple-50 text-purple-600",
   };
   return (
-    <div className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow">
-      <div className="flex justify-between items-start mb-4">
-        <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${colors[color]}`}>{icon}</div>
+    <div className="bg-white border border-slate-100 rounded-2xl p-5 shadow-dashboard transition-shadow hover:shadow-md">
+      <div className="mb-4 flex items-start justify-between">
+        <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${colors[color]}`}>{icon}</div>
         {trend && (
-          <div className={`flex items-center gap-1 text-xs font-semibold ${trend==="up" ? "text-emerald-600" : "text-red-500"}`}>
+          <div className={`flex items-center gap-1 text-xs font-bold ${trend==="up" ? "text-emerald-600" : "text-red-500"}`}>
             {trend==="up" ? <TrendingUp className="w-3 h-3"/> : <TrendingUp className="w-3 h-3 transform rotate-180"/>}
             {trend==="up" ? "+12%" : "-3%"}
           </div>
         )}
       </div>
-      <div className="text-2xl font-extrabold text-foreground">{value}</div>
-      <div className="text-sm font-medium text-foreground mt-0.5">{title}</div>
-      <div className="text-xs text-slate-400 mt-0.5">{sub}</div>
+      <div className="text-2xl font-black leading-tight text-[#152342]">{value}</div>
+      <div className="mt-0.5 text-sm font-bold text-[#152342]">{title}</div>
+      <div className="mt-0.5 text-xs font-medium text-slate-400">{sub}</div>
     </div>
   );
 }
@@ -39,55 +40,86 @@ const STATUS_PARCEL: Record<string, { label: string; cls: string }> = {
   issue:      { label: "Problème",      cls: "bg-red-50 text-red-700 border-red-100" },
 };
 
+function numberOrZero(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+function hasDashboardActivity(stats: typeof mockDashboardStats) {
+  return [
+    stats.activeParcels,
+    stats.tripsThisMonth,
+    stats.revenueThisMonth,
+    stats.satisfactionScore,
+    stats.deliveredToday,
+    stats.openComplaints,
+  ].some((value) => value > 0);
+}
+
 export default function Dashboard() {
   const { data: stats, isLoading: statsLoading } = useGetDashboardStats();
   const { data: parcels, isLoading: parcelsLoading } = useGetDashboardRecentParcels();
   const { data: trip, isLoading: tripLoading } = useGetDashboardUpcomingTrip();
   const { data: complaints, isLoading: complaintsLoading } = useListComplaints({ status: "open" });
+  const recentParcels = Array.isArray(parcels) && parcels.length ? parcels : mockParcels;
+  const openComplaints = Array.isArray(complaints) && complaints.length ? complaints : mockComplaints.filter((item) => item.status === "open");
+  const upcomingTrip = trip ?? mockUpcomingTrip;
+  const apiDashboardStats = stats
+    ? {
+        activeParcels: numberOrZero(stats.activeParcels),
+        tripsThisMonth: numberOrZero(stats.tripsThisMonth),
+        revenueThisMonth: numberOrZero(stats.revenueThisMonth),
+        satisfactionScore: numberOrZero(stats.satisfactionScore),
+        deliveredToday: numberOrZero(stats.deliveredToday),
+        openComplaints: numberOrZero(stats.openComplaints),
+      }
+    : null;
+  const dashboardStats = apiDashboardStats && hasDashboardActivity(apiDashboardStats)
+    ? apiDashboardStats
+    : mockDashboardStats;
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        {statsLoading ? (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {statsLoading && stats ? (
           Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-32 rounded-2xl" />)
-        ) : stats ? (
+        ) : dashboardStats ? (
           <>
-            <StatCard title="Colis actifs" value={stats.activeParcels} sub={`${stats.deliveredToday} livrés aujourd'hui`} icon={<Package className="w-5 h-5"/>} trend="up" color="orange" />
-            <StatCard title="Trajets ce mois" value={stats.tripsThisMonth} sub="En cours" icon={<Truck className="w-5 h-5"/>} trend="up" color="blue" />
-            <StatCard title="Revenus (mai)" value={`${stats.revenueThisMonth.toLocaleString()} DH`} sub="vs mois précédent" icon={<TrendingUp className="w-5 h-5"/>} trend="up" color="green" />
-            <StatCard title="Satisfaction client" value={`${stats.satisfactionScore} / 5`} sub="Sur tous les avis" icon={<Star className="w-5 h-5"/>} color="purple" />
+            <StatCard title="Colis actifs" value={dashboardStats.activeParcels} sub={`${dashboardStats.deliveredToday} livrés aujourd'hui`} icon={<Package className="w-5 h-5"/>} trend="up" color="orange" />
+            <StatCard title="Trajets ce mois" value={dashboardStats.tripsThisMonth} sub="En cours" icon={<Truck className="w-5 h-5"/>} trend="up" color="blue" />
+            <StatCard title="Revenus (mai)" value={`${dashboardStats.revenueThisMonth.toLocaleString()} DH`} sub="vs mois précédent" icon={<TrendingUp className="w-5 h-5"/>} trend="up" color="green" />
+            <StatCard title="Satisfaction client" value={`${dashboardStats.satisfactionScore} / 5`} sub="Sur tous les avis" icon={<Star className="w-5 h-5"/>} color="purple" />
           </>
         ) : null}
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        <div className="xl:col-span-2 bg-white border border-slate-100 rounded-2xl shadow-sm">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-slate-50">
-            <h2 className="font-bold text-foreground">Derniers colis</h2>
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
+        <div className="bg-white border border-slate-100 rounded-2xl shadow-dashboard">
+          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+            <h2 className="text-base font-black text-[#152342]">Derniers colis</h2>
             <Link href="/agency/parcels">
-              <Button variant="link" className="text-xs text-primary font-semibold h-auto p-0 px-2 flex items-center gap-1 hover:underline">
+              <Button variant="link" className="h-auto p-0 text-xs font-bold text-primary hover:no-underline">
                 Voir tout <ChevronRight className="w-3.5 h-3.5"/>
               </Button>
             </Link>
           </div>
-          <div className="divide-y divide-slate-50">
+          <div className="divide-y divide-slate-100/70">
             {parcelsLoading ? (
                <div className="p-5 space-y-4">
                  {[1,2,3].map(i => <Skeleton key={i} className="h-10 w-full" />)}
                </div>
-            ) : parcels?.length ? parcels.slice(0,5).map(p => (
-              <div key={p.id} className="flex items-center gap-3 px-5 py-3 hover:bg-slate-50/60 transition-colors">
-                <div className="w-8 h-8 bg-primary/10 rounded-lg flex items-center justify-center flex-shrink-0">
+            ) : recentParcels.length ? recentParcels.slice(0,5).map(p => (
+              <div key={p.id} className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-slate-50/70">
+                <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-orange-50">
                   <Package className="w-4 h-4 text-primary"/>
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-semibold text-foreground truncate">{p.trackingNumber}</div>
-                  <div className="text-xs text-slate-400 truncate">{p.clientName} · {p.origin} → {p.destination}</div>
+                  <div className="truncate text-sm font-bold text-[#152342]">{p.trackingNumber}</div>
+                  <div className="truncate text-xs font-medium text-slate-400">{p.clientName} · {p.origin} → {p.destination}</div>
                 </div>
-                <span className={`text-xs font-semibold border px-2.5 py-0.5 rounded-full ${STATUS_PARCEL[p.status]?.cls || 'bg-slate-50 text-slate-700'}`}>
+                <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${STATUS_PARCEL[p.status]?.cls || 'bg-slate-50 text-slate-700'}`}>
                   {STATUS_PARCEL[p.status]?.label || p.status}
                 </span>
-                <span className="text-xs text-slate-300 ml-1 hidden sm:block">
+                <span className="ml-1 hidden text-xs font-medium text-slate-300 sm:block">
                   {new Date(p.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}
                 </span>
               </div>
@@ -98,29 +130,29 @@ export default function Dashboard() {
         </div>
 
         <div className="space-y-4">
-          <div className="bg-gradient-to-br from-slate-900 to-slate-800 rounded-2xl p-5 text-white shadow-sm">
-            <div className="flex items-center gap-2 mb-3">
-              <Truck className="w-4 h-4 text-primary"/>
-              <span className="text-xs font-bold uppercase tracking-widest text-white/60">Prochain trajet</span>
+          <div className="dark-panel rounded-2xl p-5 text-white">
+            <div className="mb-3 flex items-center gap-2">
+              <Truck className="h-4 w-4 text-primary"/>
+              <span className="text-xs font-bold uppercase tracking-[0.18em] text-white/55">Prochain trajet</span>
             </div>
-            {tripLoading ? (
+            {tripLoading && trip ? (
               <Skeleton className="h-20 w-full bg-white/10" />
-            ) : trip ? (
+            ) : upcomingTrip ? (
               <>
-                <div className="font-bold text-lg">{trip.route}</div>
-                <div className="text-white/60 text-sm mt-1 flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5"/>
-                  {new Date(trip.departureDate).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
+                <div className="text-lg font-bold leading-tight">{upcomingTrip.route}</div>
+                <div className="mt-2 flex items-center gap-1.5 text-sm font-medium text-white/60">
+                  <Calendar className="h-3.5 w-3.5"/>
+                  {new Date(upcomingTrip.departureDate).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
                 </div>
-                <div className="text-white/60 text-sm mt-0.5 flex items-center gap-1.5">
-                  <Users className="w-3.5 h-3.5"/>{trip.driverName}
+                <div className="mt-0.5 flex items-center gap-1.5 text-sm font-medium text-white/60">
+                  <Users className="h-3.5 w-3.5"/>{upcomingTrip.driverName}
                 </div>
-                <div className="mt-4 pt-4 border-t border-white/10 flex justify-between items-center">
-                  <span className="text-xs text-white/50">Capacité utilisée</span>
-                  <span className="text-sm font-bold text-primary">{trip.usedCapacityKg} / {trip.totalCapacityKg} kg</span>
+                <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-4">
+                  <span className="text-xs font-medium text-white/50">Capacité utilisée</span>
+                  <span className="text-sm font-bold text-primary">{upcomingTrip.usedCapacityKg} / {upcomingTrip.totalCapacityKg} kg</span>
                 </div>
-                <div className="mt-2 bg-white/10 rounded-full h-2">
-                  <div className="bg-primary h-2 rounded-full" style={{width:`${Math.min(100, (trip.usedCapacityKg / trip.totalCapacityKg)*100)}%`}}/>
+                <div className="mt-2 h-2 rounded-full bg-white/10">
+                  <div className="h-2 rounded-full bg-primary" style={{width:`${Math.min(100, (upcomingTrip.usedCapacityKg / upcomingTrip.totalCapacityKg)*100)}%`}}/>
                 </div>
               </>
             ) : (
@@ -128,21 +160,21 @@ export default function Dashboard() {
             )}
           </div>
 
-          <div className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-sm font-bold text-foreground">Réclamations ouvertes</span>
-              <span className="text-xs bg-red-50 text-red-600 border border-red-100 font-bold px-2 py-0.5 rounded-full">
-                {stats?.openComplaints || 0}
+          <div className="bg-white border border-slate-100 rounded-2xl p-5 shadow-dashboard">
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-sm font-bold text-[#152342]">Réclamations ouvertes</span>
+              <span className="rounded-full border border-red-100 bg-red-50 px-2 py-0.5 text-xs font-bold text-red-600">
+                {dashboardStats?.openComplaints ?? 0}
               </span>
             </div>
-            {complaintsLoading ? (
+            {complaintsLoading && complaints ? (
               <Skeleton className="h-16 w-full" />
-            ) : complaints?.length ? complaints.slice(0,2).map(c=>(
-              <div key={c.id} className="flex items-center gap-2.5 py-2 border-b border-slate-50 last:border-0">
+            ) : openComplaints.length ? openComplaints.slice(0,2).map(c=>(
+              <div key={c.id} className="flex items-center gap-2.5 border-b border-slate-100/70 py-2 last:border-0">
                 <AlertCircle className="w-4 h-4 text-red-400 flex-shrink-0"/>
                 <div className="flex-1 min-w-0">
-                  <div className="text-xs font-semibold text-foreground truncate">{c.type}</div>
-                  <div className="text-xs text-slate-400">{c.clientName}</div>
+                  <div className="truncate text-xs font-bold text-[#152342]">{c.type}</div>
+                  <div className="text-xs font-medium text-slate-400">{c.clientName}</div>
                 </div>
               </div>
             )) : (

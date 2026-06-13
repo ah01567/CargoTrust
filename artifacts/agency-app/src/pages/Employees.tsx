@@ -5,14 +5,18 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useQueryClient } from "@tanstack/react-query";
+import { mockEmployees } from "@/lib/mock-agency-data";
 
 export default function Employees() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [role, setRole] = useState("Agency owner");
   const queryClient = useQueryClient();
 
   const { data: employees, isLoading } = useListEmployees();
   const createEmployee = useCreateEmployee();
+  const employeeList = Array.isArray(employees) && employees.length ? employees : mockEmployees;
 
   const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -20,12 +24,13 @@ export default function Employees() {
     createEmployee.mutate({
       data: {
         name: formData.get("name") as string,
-        role: formData.get("role") as string,
+        role,
         email: formData.get("email") as string,
       }
     }, {
       onSuccess: () => {
         setIsCreateOpen(false);
+        setRole("Agency owner");
         queryClient.invalidateQueries({ queryKey: getListEmployeesQueryKey() });
       }
     });
@@ -58,7 +63,15 @@ export default function Employees() {
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-medium">Rôle</label>
-                <Input name="role" required />
+                <Select value={role} onValueChange={setRole}>
+                  <SelectTrigger className="h-10 rounded-xl border-slate-200 bg-white">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Agency owner">Agency owner</SelectItem>
+                    <SelectItem value="Chauffeur">Chauffeur</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-medium">Email</label>
@@ -82,13 +95,13 @@ export default function Employees() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-50">
-            {isLoading ? (
+            {isLoading && Array.isArray(employees) ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <tr key={i}>
                   <td colSpan={6} className="px-5 py-4"><Skeleton className="h-10 w-full" /></td>
                 </tr>
               ))
-            ) : employees?.length ? employees.map((emp)=>(
+            ) : employeeList.length ? employeeList.map((emp)=>(
               <tr key={emp.id} className="hover:bg-slate-50/40 transition-colors">
                 <td className="px-5 py-3.5">
                   <div className="flex items-center gap-3">

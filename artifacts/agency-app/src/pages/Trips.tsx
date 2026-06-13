@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useQueryClient } from "@tanstack/react-query";
+import { mockTrips } from "@/lib/mock-agency-data";
 
 const TRIP_STATUS: Record<string, { label: string; cls: string; icon: React.ReactNode }> = {
   scheduled:  { label:"Planifié",   cls:"bg-blue-50 text-blue-700 border-blue-100",      icon:<Clock className="w-3 h-3"/> },
@@ -19,6 +20,7 @@ export default function Trips() {
 
   const { data: trips, isLoading } = useListTrips();
   const createTrip = useCreateTrip();
+  const tripList = Array.isArray(trips) && trips.length ? trips : mockTrips;
 
   const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -91,13 +93,13 @@ export default function Trips() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-50">
-            {isLoading ? (
+            {isLoading && Array.isArray(trips) ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <tr key={i}>
                   <td colSpan={7} className="px-5 py-4"><Skeleton className="h-6 w-full" /></td>
                 </tr>
               ))
-            ) : trips?.length ? trips.map(t=>(
+            ) : tripList.length ? tripList.map(t=>(
               <tr key={t.id} className="hover:bg-slate-50/40 transition-colors">
                 <td className="px-5 py-3.5 font-mono text-xs text-slate-400 font-medium">TR-{t.id.toString().padStart(4, '0')}</td>
                 <td className="px-5 py-3.5">

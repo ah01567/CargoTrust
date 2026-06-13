@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { mockCargoListings, mockCargoPartners } from "@/lib/mock-agency-data";
 
 export default function CargoShare() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -14,6 +15,8 @@ export default function CargoShare() {
   const { data: partners, isLoading: partnersLoading } = useListCargoSharePartners();
   const { data: listings, isLoading: listingsLoading } = useListMyCargoListings();
   const createListing = useCreateCargoListing();
+  const partnerList = Array.isArray(partners) && partners.length ? partners : mockCargoPartners;
+  const listingList = Array.isArray(listings) && listings.length ? listings : mockCargoListings;
 
   const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -48,9 +51,9 @@ export default function CargoShare() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-4">
             <h2 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-2">Agences Partenaires</h2>
-            {partnersLoading ? (
+            {partnersLoading && Array.isArray(partners) ? (
               Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-2xl" />)
-            ) : partners?.map(p => (
+            ) : partnerList.map(p => (
               <div key={p.id} className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all flex gap-4">
                 <div className="w-14 h-14 bg-slate-50 border border-slate-100 rounded-xl flex items-center justify-center flex-shrink-0">
                   <Building2 className="w-6 h-6 text-slate-300" />
@@ -120,9 +123,9 @@ export default function CargoShare() {
               </Dialog>
             </div>
 
-            {listingsLoading ? (
+            {listingsLoading && Array.isArray(listings) ? (
               <Skeleton className="h-32 rounded-2xl" />
-            ) : listings?.length ? listings.map(l => (
+            ) : listingList.length ? listingList.map(l => (
               <div key={l.id} className="bg-slate-900 rounded-2xl p-5 text-white shadow-sm">
                 <div className="flex items-center justify-between mb-3">
                   <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${l.status === 'active' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-700 text-slate-300'}`}>
